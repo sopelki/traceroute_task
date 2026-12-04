@@ -59,11 +59,16 @@ def format_hop(num: int, ip: Optional[str], rtt_ms: Optional[float],
 
 def trace(args: argparse.Namespace) -> int:
     # Импорт здесь, чтобы --help и ошибки аргументов работали без scapy и root.
-    from probes import make_prober
+    from probes import make_prober, check_route
     from whois_client import AsResolver
 
     prober = make_prober(args.proto, args.ip, args.timeout, args.port)
     resolver = AsResolver(timeout=max(args.timeout, 5.0)) if args.verbose else None
+
+    err = check_route(args.ip)
+    if err:
+        print(f"Нет маршрута до {args.ip}: {err}", file=sys.stderr)
+        return 1
 
     for ttl in range(1, args.max_hops + 1):
         res = prober.probe(ttl)
@@ -76,7 +81,7 @@ def trace(args: argparse.Namespace) -> int:
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    if hasattr(os, "geteuid") and os.geteuid() != 0:
+    if os.geteuid() != 0:
         print("Нужны права root (raw-сокеты): запустите через sudo.", file=sys.stderr)
         return 1
     try:

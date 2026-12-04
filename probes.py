@@ -3,22 +3,23 @@
 import ipaddress
 import logging
 import random
+import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
 logging.getLogger("scapy").setLevel(logging.ERROR)
 
-from scapy.config import conf  # noqa: E402
-from scapy.layers.inet import ICMP, IP, TCP, UDP  # noqa: E402
-from scapy.layers.inet6 import (  # noqa: E402
+from scapy.config import conf
+from scapy.layers.inet import ICMP, IP, TCP, UDP
+from scapy.layers.inet6 import (
     ICMPv6DestUnreach,
     ICMPv6EchoReply,
     ICMPv6EchoRequest,
     ICMPv6TimeExceeded,
     IPv6,
 )
-from scapy.packet import Raw  # noqa: E402
-from scapy.sendrecv import sr  # noqa: E402
+from scapy.packet import Raw
+from scapy.sendrecv import sr
 
 conf.verb = 0
 
@@ -27,9 +28,9 @@ DEFAULT_PORTS = {"tcp": 80, "udp": 33434, "icmp": None}
 
 @dataclass
 class ProbeResult:
-    ip: Optional[str] = None       # None -> таймаут
+    ip: Optional[str] = None  # None -> таймаут
     rtt_ms: Optional[float] = None
-    final: bool = False            # True -> достигли цели (или дальше идти нельзя)
+    final: bool = False  # True -> достигли цели (или дальше идти нельзя)
 
 
 class Prober:
@@ -118,7 +119,7 @@ class TCPProber(Prober):
 
     def build(self, ttl: int):
         return self._ip(ttl) / TCP(
-            sport=self.sport, dport=self.port, flags="S", seq=random.randint(0, 2**32 - 1)
+            sport=self.sport, dport=self.port, flags="S", seq=random.randint(0, 2 ** 32 - 1)
         )
 
     def is_final(self, recv) -> bool:
@@ -134,3 +135,11 @@ _PROBERS = {"icmp": ICMPProber, "udp": UDPProber, "tcp": TCPProber}
 
 def make_prober(proto: str, dst: str, timeout: float, port: Optional[int] = None) -> Prober:
     return _PROBERS[proto](dst, timeout, port)
+
+
+def check_route(dst: str) -> Optional[str]:
+    """Linux/iproute2: None -> маршрут есть, иначе текст ошибки."""
+    fam = "-6" if ipaddress.ip_address(dst).version == 6 else "-4"
+    r = subprocess.run(["ip", fam, "route", "get", dst],
+                       capture_output=True, text=True)
+    return None if r.returncode == 0 else (r.stderr.strip() or "нет маршрута")
