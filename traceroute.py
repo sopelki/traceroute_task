@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+# sudo "$(which python)"
+
 """
 traceroute с поддержкой ICMP / TCP / UDP, IPv4 / IPv6 и вывода AS через whois.
 
@@ -26,7 +28,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("-p", dest="port", type=int, default=None,
                    help="порт (для tcp или udp)")
     p.add_argument("-n", dest="max_hops", type=int, default=30,
-                   help="максимальное количество запросов (по умолчанию 30)")
+                   help="максимальное количество прыжков (по умолчанию 30)")
     p.add_argument("-v", dest="verbose", action="store_true",
                    help="выводить номер автономной системы для каждого IP")
     p.add_argument("ip", metavar="IP_ADDRESS")

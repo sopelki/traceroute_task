@@ -1,26 +1,35 @@
-"""Определение AS по BGP-данным RIPEstat (HTTPS, порт 443)."""
+"""Определение AS по протоколу WHOIS (whois.cymru.com:43), без сторонних библиотек."""
 
 import ipaddress
-import json
-import logging
-import urllib.parse
-import urllib.request
+import socket
 from typing import Dict, Optional
 
-log = logging.getLogger(__name__)
-
-RIPESTAT_URL = "https://stat.ripe.net/data/network-info/data.json?resource={}"
-USER_AGENT = "traceroute-task/1.0"
+WHOIS_SERVER = "whois.cymru.com"
+WHOIS_PORT = 43
 
 
-def ripestat_origin(ip: str, timeout: float) -> Optional[int]:
-    """Origin AS по BGP-анонсу. None, если префикс не анонсирован или AS не найден."""
-    url = RIPESTAT_URL.format(urllib.parse.quote(ip))
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.load(resp)
-    asns = (data.get("data") or {}).get("asns") or []
-    return int(asns[0]) if asns else None
+def whois_query(query: str, timeout: float) -> str:
+    """Отправить строку + CRLF, читать ответ до закрытия соединения."""
+    with socket.create_connection((WHOIS_SERVER, WHOIS_PORT), timeout=timeout) as s:
+        s.settimeout(timeout)
+        s.sendall(query.encode() + b"\r\n")
+        chunks = []
+        while True:
+            data = s.recv(4096)
+            if not data:
+                break
+            chunks.append(data)
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+
+def origin_as(ip: str, timeout: float) -> Optional[int]:
+    # AS | IP | BGP Prefix | CC | Registry | Allocated | AS Name
+    # Заголовок начинается с "AS", поэтому берём только строки, где первое поле - число.
+    for line in whois_query(f"-v {ip}", timeout).splitlines():
+        first = line.split("|")[0].strip()
+        if first.isdigit():
+            return int(first)
+    return None
 
 
 class AsResolver:
@@ -32,12 +41,10 @@ class AsResolver:
         if ip_str in self._cache:
             return self._cache[ip_str]
         result = None
-        ip = ipaddress.ip_address(ip_str)
-        if ip.is_global:  # приватные и CGNAT-адреса не ищем
+        if ipaddress.ip_address(ip_str).is_global:  # приватные и CGNAT не ищем
             try:
-                result = ripestat_origin(str(ip), self.timeout)
-            except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
-                # OSError покрывает URLError, HTTPError, тайм-ауты и ошибки DNS
-                log.warning("RIPEstat: не удалось получить AS для %s (%s)", ip, e)
+                result = origin_as(ip_str, self.timeout)
+            except OSError:  # сеть, DNS, таймаут
+                pass
         self._cache[ip_str] = result
         return result
