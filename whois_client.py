@@ -48,6 +48,6 @@ class AsResolver:
             try:
                 result = origin_as(ip_str, self.timeout, self.host)
             except OSError as e:
-                print(f"whois error for {ip_str}: {e}", file=sys.stderr)
+               pass
         self._cache[ip_str] = result
         return result

@@ -48,9 +48,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
-def format_hop(num: int, ip: Optional[str], rtt_ms: Optional[float],
-               asn: Optional[int], verbose: bool) -> str:
-    """Единственное место, формирующее строку вывода."""
+def format_hop(num: int, ip: Optional[str], rtt_ms: Optional[float], asn: Optional[int], verbose: bool) -> str:
     if ip is None:
         return f"{num} *"
     line = f"{num} {ip} {rtt_ms:.2f} ms"
