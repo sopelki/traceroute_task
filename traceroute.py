@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
-# sudo "$(which python)"
+# Для запуска:
+# sudo "$(which python)" traceroute.py
 
 """
 traceroute с поддержкой ICMP / TCP / UDP, IPv4 / IPv6 и вывода AS через whois.
@@ -58,7 +59,7 @@ def format_hop(num: int, ip: Optional[str], rtt_ms: Optional[float], asn: Option
 
 
 def trace(args: argparse.Namespace) -> int:
-    # Импорт здесь, чтобы --help и ошибки аргументов работали без scapy и root.
+    # Импорт здесь, чтобы --help и ошибки аргументов работали без scapy и root
     from probes import make_prober, check_route
     from whois_client import AsResolver
 

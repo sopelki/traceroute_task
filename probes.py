@@ -138,8 +138,7 @@ def make_prober(proto: str, dst: str, timeout: float, port: Optional[int] = None
 
 
 def check_route(dst: str) -> Optional[str]:
-    """Linux/iproute2: None -> маршрут есть, иначе текст ошибки."""
+    """None -> маршрут есть, иначе текст ошибки."""
     fam = "-6" if ipaddress.ip_address(dst).version == 6 else "-4"
-    r = subprocess.run(["ip", fam, "route", "get", dst],
-                       capture_output=True, text=True)
+    r = subprocess.run(["ip", fam, "route", "get", dst], capture_output=True, text=True)
     return None if r.returncode == 0 else (r.stderr.strip() or "нет маршрута")

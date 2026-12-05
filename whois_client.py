@@ -2,7 +2,6 @@
 
 import ipaddress
 import socket
-import sys
 from typing import Dict, Optional
 
 WHOIS_SERVER = "whois.cymru.com"
@@ -11,7 +10,7 @@ WHOIS_PORT = 43
 
 
 def whois_query(query: str, timeout: float, host: str = WHOIS_SERVER) -> str:
-    """Отправить строку + CRLF, читать ответ до закрытия соединения."""
+    """Отправляет строку + CRLF, читает ответ до закрытия соединения."""
     with socket.create_connection((host, WHOIS_PORT), timeout=timeout) as s:
         s.settimeout(timeout)
         s.sendall(query.encode() + b"\r\n")
@@ -31,6 +30,7 @@ def origin_as(ip: str, timeout: float, host: str = WHOIS_SERVER) -> Optional[int
             return int(first)
     return None
 
+
 class AsResolver:
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
@@ -47,7 +47,7 @@ class AsResolver:
         if ipaddress.ip_address(ip_str).is_global:  # приватные и CGNAT не ищем
             try:
                 result = origin_as(ip_str, self.timeout, self.host)
-            except OSError as e:
-               pass
+            except OSError:
+                pass
         self._cache[ip_str] = result
         return result
