@@ -2,7 +2,7 @@
 
 import ipaddress
 import socket
-from typing import Dict, Optional
+from typing import Optional
 
 WHOIS_SERVER = "whois.cymru.com"
 FALLBACK_IP = "216.31.12.15"
@@ -34,20 +34,15 @@ def origin_as(ip: str, timeout: float, host: str = WHOIS_SERVER) -> Optional[int
 class AsResolver:
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
-        self._cache: Dict[str, Optional[int]] = {}
         try:
-            self.host = socket.gethostbyname(WHOIS_SERVER)  # один раз, до проб
+            self.host = socket.gethostbyname(WHOIS_SERVER)
         except OSError:
             self.host = FALLBACK_IP
 
     def lookup(self, ip_str: str) -> Optional[int]:
-        if ip_str in self._cache:
-            return self._cache[ip_str]
-        result = None
-        if ipaddress.ip_address(ip_str).is_global:  # приватные и CGNAT не ищем
-            try:
-                result = origin_as(ip_str, self.timeout, self.host)
-            except OSError:
-                pass
-        self._cache[ip_str] = result
-        return result
+        if not ipaddress.ip_address(ip_str).is_global:
+            return None
+        try:
+            return origin_as(ip_str, self.timeout, self.host)
+        except OSError:
+            return None

@@ -59,7 +59,6 @@ def format_hop(num: int, ip: Optional[str], rtt_ms: Optional[float], asn: Option
 
 
 def trace(args: argparse.Namespace) -> int:
-    # Импорт здесь, чтобы --help и ошибки аргументов работали без scapy и root
     from probes import make_prober, check_route
     from whois_client import AsResolver
 

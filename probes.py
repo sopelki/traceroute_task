@@ -28,9 +28,9 @@ DEFAULT_PORTS = {"tcp": 80, "udp": 33434, "icmp": None}
 
 @dataclass
 class ProbeResult:
-    ip: Optional[str] = None  # None -> таймаут
+    ip: Optional[str] = None
     rtt_ms: Optional[float] = None
-    final: bool = False  # True -> достигли цели (или дальше идти нельзя)
+    final: bool = False
 
 
 class Prober:
@@ -44,7 +44,6 @@ class Prober:
         self.ident = random.randint(1, 0xFFFF)
         self.sport = random.randint(33000, 60000)
 
-    # ---- построение пакета ----
     def _ip(self, ttl: int):
         if self.v6:
             return IPv6(dst=self.dst, hlim=ttl)
@@ -53,7 +52,6 @@ class Prober:
     def build(self, ttl: int):
         raise NotImplementedError
 
-    # ---- классификация ответа ----
     def _is_time_exceeded(self, recv) -> bool:
         if self.v6:
             return recv.haslayer(ICMPv6TimeExceeded)
@@ -67,7 +65,6 @@ class Prober:
     def is_final(self, recv) -> bool:
         raise NotImplementedError
 
-    # ---- отправка одной пробы ----
     def probe(self, ttl: int) -> ProbeResult:
         pkt = self.build(ttl)
         answered, _ = sr(pkt, timeout=self.timeout, verbose=0, retry=0)
@@ -103,15 +100,17 @@ class UDPProber(Prober):
     proto = "udp"
 
     def build(self, ttl: int):
-        return self._ip(ttl) / UDP(sport=self.sport, dport=self.port) / Raw(b"\x00" * 32)
+        return self._ip(ttl) / UDP(sport=self.sport, dport=self.port) / Raw(
+            b"\x00" * 32,
+        )
 
     def is_final(self, recv) -> bool:
-        # Port Unreachable от цели; любой другой Unreachable тоже завершает трассу.
+
         if self._is_unreachable(recv):
             return True
         if self._is_time_exceeded(recv):
             return False
-        return recv.haslayer(UDP)  # сама цель ответила UDP-датаграммой
+        return recv.haslayer(UDP)
 
 
 class TCPProber(Prober):
@@ -119,7 +118,10 @@ class TCPProber(Prober):
 
     def build(self, ttl: int):
         return self._ip(ttl) / TCP(
-            sport=self.sport, dport=self.port, flags="S", seq=random.randint(0, 2 ** 32 - 1)
+            sport=self.sport,
+            dport=self.port,
+            flags="S",
+            seq=random.randint(0, 2 ** 32 - 1),
         )
 
     def is_final(self, recv) -> bool:
@@ -127,13 +129,18 @@ class TCPProber(Prober):
             return True
         if self._is_time_exceeded(recv):
             return False
-        return recv.haslayer(TCP)  # SYN-ACK или RST
+        return recv.haslayer(TCP)
 
 
 _PROBERS = {"icmp": ICMPProber, "udp": UDPProber, "tcp": TCPProber}
 
 
-def make_prober(proto: str, dst: str, timeout: float, port: Optional[int] = None) -> Prober:
+def make_prober(
+    proto: str,
+    dst: str,
+    timeout: float,
+    port: Optional[int] = None,
+) -> Prober:
     return _PROBERS[proto](dst, timeout, port)
 
 
