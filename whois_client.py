@@ -1,17 +1,28 @@
-"""Определение AS по протоколу WHOIS (whois.cymru.com:43), без сторонних библиотек."""
+"""Определение AS по протоколу WHOIS (TCP/43): IANA -> RIR -> RADB"""
 
 import ipaddress
+import re
 import socket
-from typing import Optional
+from typing import Dict, Optional
 
-WHOIS_SERVER = "whois.cymru.com"
-FALLBACK_IP = "216.31.12.15"
 WHOIS_PORT = 43
+IANA = "whois.iana.org"
+RADB = "whois.radb.net"
+
+QUERY_FORMAT = {
+    "whois.arin.net": "n + {}",
+    "whois.apnic.net": "-V Md5.5.7 {}",
+}
+
+REFER_RE = re.compile(r"^refer:[ \t]*(\S+)", re.IGNORECASE | re.MULTILINE)
+ORIGIN_RE = re.compile(
+    r"^(?:origin|originas):[ \t]*(?:AS)?(\d+)",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
-def whois_query(query: str, timeout: float, host: str = WHOIS_SERVER) -> str:
-    """Отправляет строку + CRLF, читает ответ до закрытия соединения."""
-    with socket.create_connection((host, WHOIS_PORT), timeout=timeout) as s:
+def whois_query(server: str, query: str, timeout: float) -> str:
+    with socket.create_connection((server, WHOIS_PORT), timeout=timeout) as s:
         s.settimeout(timeout)
         s.sendall(query.encode() + b"\r\n")
         chunks = []
@@ -23,26 +34,36 @@ def whois_query(query: str, timeout: float, host: str = WHOIS_SERVER) -> str:
     return b"".join(chunks).decode("utf-8", errors="replace")
 
 
-def origin_as(ip: str, timeout: float, host: str = WHOIS_SERVER) -> Optional[int]:
-    for line in whois_query(f" -v {ip}", timeout, host).splitlines():
-        first = line.split("|")[0].strip()
-        if first.isdigit():
-            return int(first)
-    return None
+def _origin(text: str) -> Optional[int]:
+    m = ORIGIN_RE.search(text)
+    return int(m.group(1)) if m else None
+
+
+def origin_as(ip: str, timeout: float) -> Optional[int]:
+    m = REFER_RE.search(whois_query(IANA, ip, timeout))
+    if m:
+        server = m.group(1)
+        asn = _origin(
+            whois_query(server, QUERY_FORMAT.get(server, "{}").format(ip), timeout),
+        )
+        if asn is not None:
+            return asn
+    return _origin(whois_query(RADB, ip, timeout))
 
 
 class AsResolver:
     def __init__(self, timeout: float = 5.0):
         self.timeout = timeout
-        try:
-            self.host = socket.gethostbyname(WHOIS_SERVER)
-        except OSError:
-            self.host = FALLBACK_IP
+        self._cache: Dict[str, Optional[int]] = {}
 
     def lookup(self, ip_str: str) -> Optional[int]:
-        if not ipaddress.ip_address(ip_str).is_global:
-            return None
-        try:
-            return origin_as(ip_str, self.timeout, self.host)
-        except OSError:
-            return None
+        if ip_str in self._cache:
+            return self._cache[ip_str]
+        result = None
+        if ipaddress.ip_address(ip_str).is_global:
+            try:
+                result = origin_as(ip_str, self.timeout)
+            except OSError:
+                pass
+        self._cache[ip_str] = result
+        return result
